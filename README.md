@@ -4,6 +4,7 @@
 <meta charset="UTF-8">
 <meta name="viewport" content="width=device-width, initial-scale=1.0">
 <title>Mônica ❤️ Gamboa</title>
+<script src="https://cdn.jsdelivr.net/npm/@supabase/supabase-js@2"></script>
 <style>
 *{box-sizing:border-box;font-family:Arial,sans-serif}
 body{margin:0;background:#fff0f5;color:#333;text-align:center}
@@ -19,6 +20,7 @@ button,.btn{display:block;border:0;border-radius:25px;padding:16px 20px;font-siz
 .branco{background:#ffe5ec;color:#ff4d6d}
 .pequeno{background:#fff;color:#ff4d6d;width:auto;display:inline-block;padding:10px 18px;font-size:14px}
 input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
+select{width:100%;padding:14px;border-radius:16px;border:2px solid #ffd6e0;font-size:16px;margin:8px 0;background:#fff0f5}
 .pessoa{background:#fff0f5;border-radius:18px;padding:16px;margin:10px 0}
 .nome{font-size:22px;font-weight:bold;color:#ff4d6d}
 .idade{font-weight:bold;font-size:18px}
@@ -29,6 +31,7 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 .item input{width:92%;border:0;border-radius:12px;padding:10px;margin-top:8px;text-align:center}
 .apagar{background:#333;color:#fff;padding:8px;width:auto;margin:8px auto}
 #carta{display:none;text-align:left;background:#fff8e1;padding:16px;border-radius:16px;line-height:1.6}
+#estado{color:#ff4d6d;font-weight:bold}
 </style>
 </head>
 <body>
@@ -55,10 +58,16 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 
 <div class="card">
 <h2>📸 Nossas Lembranças</h2>
+<p>Quem está a adicionar?</p>
+<select id="autor">
+<option value="Gamboa">👨 Gamboa</option>
+<option value="Mônica">👩 Mônica</option>
+</select>
 <label class="btn rosa" for="ficheiros">➕ Adicionar fotos e vídeos</label>
 <input id="ficheiros" type="file" accept="image/*,video/*" multiple>
+<p id="estado"></p>
 <div id="galeria" class="galeria"></div>
-<p id="vazio" style="color:#999">Ainda não há nada aqui.<br>Adiciona a vossa primeira foto 😍</p>
+<p id="vazio" style="color:#999">A carregar lembranças... ❤️</p>
 </div>
 
 <div class="card">
@@ -75,9 +84,14 @@ input[type=file]{position:absolute;opacity:0;width:1px;height:1px}
 <p id="resposta" style="font-size:20px;font-weight:bold;color:#ff4d6d"></p>
 </div>
 
-<p style="color:#999;padding:20px">Feito com ❤️ por Gamboa<br>Para Mônica, o amor da minha vida<br><small>Versão 6</small></p>
+<p style="color:#999;padding:20px">Feito com ❤️ por Gamboa<br>Para Mônica, o amor da minha vida<br><small>Versão 7</small></p>
 
 <script>
+const sb = supabase.createClient(
+'https://kuxcuwrtbkumklzywcoi.supabase.co',
+'sb_publishable_GRJqy9x48PmyAgc3dzYkAQ_QdZnvPeI'
+);
+
 const inicio=new Date(2025,11,19);
 function atualizar(){
  const a=new Date();let anos=a.getFullYear()-inicio.getFullYear(),meses=a.getMonth()-inicio.getMonth(),dias=a.getDate()-inicio.getDate();
@@ -101,42 +115,78 @@ function aniversario(nome,nasc,idI,idC){
 aniversario("Mônica",new Date(2005,1,4),"idadeMonica","aniversarioMonica");
 aniversario("Gamboa",new Date(2003,7,17),"idadeGamboa","aniversarioGamboa");
 
-const capaImg=document.getElementById('capa');
-if(localStorage.getItem('capaMG'))capaImg.src=localStorage.getItem('capaMG');
-fotoCapa.onchange=function(){
- const f=this.files[0];if(!f)return;
- const r=new FileReader();r.onload=e=>{const img=new Image();img.onload=()=>{
-  const c=document.createElement('canvas'),s=Math.min(1,800/img.width);
-  c.width=img.width*s;c.height=img.height*s;c.getContext('2d').drawImage(img,0,0,c.width,c.height);
-  capaImg.src=c.toDataURL('image/jpeg',.82);
-  try{localStorage.setItem('capaMG',capaImg.src)}catch(err){}
- };img.src=e.target.result};r.readAsDataURL(f);
-};
-
-let db;
-const pedido=indexedDB.open('monicaGamboa2',1);
-pedido.onupgradeneeded=e=>e.target.result.createObjectStore('lembrancas',{keyPath:'id',autoIncrement:true});
-pedido.onsuccess=e=>{db=e.target.result;carregar()};
-function verificar(){vazio.style.display=galeria.children.length?'none':'block'}
-function mostrar(item){
- const url=URL.createObjectURL(new Blob([item.dados],{type:item.tipo}));
- const div=document.createElement('div');div.className='item';
- div.innerHTML=(item.tipo.startsWith('video')?`<video src="${url}" controls playsinline></video>`:`<img src="${url}">`)+`<input placeholder="Legenda... ❤️" value="${(item.legenda||'').replace(/"/g,'&quot;')}"><br><small>${item.data}</small><button class="apagar">Apagar</button>`;
- div.querySelector('input').onchange=function(){item.legenda=this.value;db.transaction('lembrancas','readwrite').objectStore('lembrancas').put(item)};
- div.querySelector('.apagar').onclick=()=>{db.transaction('lembrancas','readwrite').objectStore('lembrancas').delete(item.id);div.remove();verificar()};
- galeria.prepend(div);verificar();
+async function enviar(ficheiro,tipo){
+ const ext=(ficheiro.name.split('.').pop()||'jpg').toLowerCase();
+ const caminho=Date.now()+'-'+Math.random().toString(36).slice(2)+'.'+ext;
+ const up=await sb.storage.from('lembrancas').upload(caminho,ficheiro);
+ if(up.error)throw up.error;
+ const url=sb.storage.from('lembrancas').getPublicUrl(caminho).data.publicUrl;
+ const ins=await sb.from('lembrancas').insert({
+   url:url,caminho:caminho,tipo:tipo,
+   legenda:'',autor:autor.value
+ }).select().single();
+ if(ins.error)throw ins.error;
+ return ins.data;
 }
-function carregar(){galeria.innerHTML='';db.transaction('lembrancas').objectStore('lembrancas').getAll().onsuccess=e=>{e.target.result.forEach(mostrar);verificar()}}
-ficheiros.onchange=async function(){
- if(!db){alert('Espera 2 segundos ❤️');return}
- for(const f of this.files){
-  const item={dados:await f.arrayBuffer(),tipo:f.type,legenda:'',data:new Date().toLocaleDateString('pt-PT')};
-  const g=db.transaction('lembrancas','readwrite').objectStore('lembrancas').add(item);
-  g.onsuccess=e=>{item.id=e.target.result;mostrar(item);alert('Guardado ❤️')};
-  g.onerror=()=>alert('Não guardou: '+g.error.message);
- }
+
+fotoCapa.onchange=async function(){
+ const f=this.files[0];if(!f)return;
+ estado.textContent='A guardar foto de capa... ❤️';
+ try{
+   const item=await enviar(f,'capa');
+   capa.src=item.url;
+   estado.textContent='Foto de capa guardada ❤️';
+ }catch(e){alert('Erro: '+e.message)}
  this.value='';
 };
+
+function mostrar(item){
+ const div=document.createElement('div');div.className='item';
+ const data=new Date(item.created_at).toLocaleDateString('pt-PT');
+ div.innerHTML=(item.tipo.startsWith('video')
+  ?`<video src="${item.url}" controls playsinline preload="metadata"></video>`
+  :`<img src="${item.url}">`)+
+  `<input placeholder="Legenda... ❤️" value="${(item.legenda||'').replace(/"/g,'&quot;')}">
+   <br><small>Adicionado por ${item.autor||''} ❤️<br>${data}</small>
+   <button class="apagar">Apagar</button>`;
+ div.querySelector('input').onchange=async function(){
+   await sb.from('lembrancas').update({legenda:this.value}).eq('id',item.id);
+ };
+ div.querySelector('.apagar').onclick=async function(){
+   if(!confirm('Apagar esta lembrança?'))return;
+   await sb.storage.from('lembrancas').remove([item.caminho]);
+   await sb.from('lembrancas').delete().eq('id',item.id);
+   div.remove();verificar();
+ };
+ galeria.appendChild(div);
+}
+function verificar(){vazio.style.display=galeria.children.length?'none':'block';
+ if(!galeria.children.length)vazio.innerHTML='Ainda não há nada aqui.<br>Adiciona a vossa primeira foto 😍';}
+
+async function carregar(){
+ const r=await sb.from('lembrancas').select('*').order('created_at',{ascending:false});
+ if(r.error){vazio.textContent='Erro ao carregar: '+r.error.message;return}
+ galeria.innerHTML='';
+ r.data.forEach(function(item){
+   if(item.tipo==='capa'){if(!capa.src)capa.src=item.url;}
+   else mostrar(item);
+ });
+ verificar();
+}
+carregar();
+
+ficheiros.onchange=async function(){
+ for(const f of this.files){
+   estado.textContent='A enviar '+f.name+'... espera ❤️';
+   try{
+     await enviar(f,f.type);
+     estado.textContent='Guardado para os dois ❤️';
+   }catch(e){alert('Não guardou: '+e.message);estado.textContent='';}
+ }
+ this.value='';
+ carregar();
+};
+
 function abrirCarta(){carta.style.display='block';btnCarta.style.display='none'}
 function sim(){resposta.innerHTML='Eu sabia, Mônica! ❤️❤️❤️<br>Te amo para sempre!';chover()}
 function fugir(){nao.style.position='relative';nao.style.left=(Math.random()*120-60)+'px';nao.textContent='Não 😢 tenta outra vez'}
